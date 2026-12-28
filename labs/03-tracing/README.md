@@ -1,19 +1,23 @@
-[Course](../../README.md) · [Guide](../../GUIDE.md) · [Report](report.md) · [Patches](patches/)
+[Labs](../../README.md) · [Report](report.md) · [Patches](patches/)
 
 # Lab 3 · Follow one packet
 
 Moderate · 4–6 h
 
-**Goal** · Explain how one request reaches a veth peer on a stock kernel. Reuse Lab 1's guest topology. Leave kernel code unchanged.
+**Which parts of the path from a ping request to its veth peer can you demonstrate with a trace?**
 
-1. Predict a short path from a ping request to the peer. Warm the neighbor cache. Choose a quiet baseline and a single stimulus.
-2. With ftrace, check available functions or events before selecting a narrow filter. Capture both runs, stop tracing and restore settings. Keep at most 20 annotated lines.
-3. Verify three edges against source including one callback. Label each edge observed or inferred. Open exactly one helper whose behavior surprised you.
+The explanation must distinguish the request from its reply and background traffic. Which transitions did you observe directly, and which did you infer? Does reversing direction change your explanation?
 
-**Pass** · Distinguish request, reply and background traffic. Repeat in the reverse direction. Explain one missing or unexpected trace entry. Record the filter, commands and kernel revision. No patch required.
+<details>
+<summary>Hint 1</summary>
 
-<details><summary>Hint</summary>A task filter may hide work in another context. An inlined function may lack an independent trace entry. Check Documentation/trace/ftrace.rst.</details>
+Could the packet cross an execution-context boundary?
 
-**Viva** · Can two adjacent trace lines prove a direct call? What observation would falsify your diagram?
+</details>
 
-[Next lab](../04-workqueue/README.md)
+<details>
+<summary>Hint 2</summary>
+
+Does a missing function in a trace prove that the function never ran?
+
+</details>
