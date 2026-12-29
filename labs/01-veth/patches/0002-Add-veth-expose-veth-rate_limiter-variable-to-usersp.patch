@@ -1,0 +1,61 @@
+From 22ee348b49e3426111a8608fe070298dd39db0b2 Mon Sep 17 00:00:00 2001
+From: paulraj <fpaulraj2007@gmail.com>
+Date: Tue, 29 Dec 2026 13:50:02 +0530
+Subject: [PATCH 1/2] Add (veth) : expose veth rate_limiter variable to
+ userspace using module_param().
+
+To enable the users to control the packet lenght to be allowed !
+
+Signed-off-by: paulraj <fpaulraj2007@gmail.com>
+---
+ drivers/net/veth.c | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/net/veth.c b/drivers/net/veth.c
+index 3e613fa02..03d1044ae 100644
+--- a/drivers/net/veth.c
++++ b/drivers/net/veth.c
+@@ -115,6 +115,12 @@ static const struct veth_q_stat_desc veth_tq_stats_desc[] = {
+ 
+ #define VETH_TQ_STATS_LEN	ARRAY_SIZE(veth_tq_stats_desc)
+ 
++
++static unsigned int rate_limit = 256;               //
++module_param(rate_limit , uint , 0644);             //
++
++
++
+ static struct {
+ 	const char string[ETH_GSTRING_LEN];
+ } ethtool_stats_keys[] = {
+@@ -354,8 +360,8 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 	int length = skb->len;
+ 	bool use_napi = false;
+ 	int ret, rxq;
+-
+ 	rcu_read_lock();
++
+ 	atomic64_inc(&dev->count);
+ 		rcv = rcu_dereference(priv->peer);
+ 
+@@ -363,7 +369,7 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 		kfree_skb(skb);
+ 		goto drop;
+ 	}
+-	if(length > 256){            // intentional ! 
++	if(length > rate_limit){            // intentional ! 
+ 		kfree_skb(skb);
+ 		goto drop_int;
+ 	}
+@@ -441,7 +447,7 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+         pr_info("veth : %s : packet length = %u  -- \n", dev->name,skb->len);
+ ;
+ 	pr_info("packet dropped : %d\n"     ,(int)atomic64_read(&priv->dropped));
+-	pr_info("packet transmitted : %d \n",(int)atomic64_read(&dev->count)   );
++	pr_info("packet processed : %d \n",(int)atomic64_read(&dev->count)   );
+ 	return ret;
+ }
+ 
+-- 
+2.98.0
+
