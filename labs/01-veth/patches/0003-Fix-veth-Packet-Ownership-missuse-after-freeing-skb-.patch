@@ -1,0 +1,51 @@
+From 3f5154012fe2a0ba9e87d96d67e69d6fff4ae56f Mon Sep 17 00:00:00 2001
+From: paulraj <fpaulraj2007@gmail.com>
+Date: Tue, 29 Dec 2026 19:55:30 +0530
+Subject: [PATCH] Fix (veth) : Packet Ownership missuse after freeing skb and
+ add READ_ONCE() to prevent compiler optimization .
+
+Get a local copy of global rate_limiter variable to get a consistent value to be processed on the whole veth_xmit() fuunction .
+
+*since assinging a local variable which is intended to be a local copy , may be optimized out by compiler , we use READ_ONCE to prevent the optimization .
+*the unsigned int is a single operation , which is a atomic operation , hence we dont have to think about tear of read (partial reads)
+*the writer side (module_param()) macro , uses a direct simple pointer dereference to copy the value , which has no locks , since the unsigned variable operations are atomic , we can gurantee no race conditions !
+
+Signed-off-by: paulraj <fpaulraj2007@gmail.com>
+---
+ drivers/net/veth.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/veth.c b/drivers/net/veth.c
+index 03d1044ae..b06cfb0b4 100644
+--- a/drivers/net/veth.c
++++ b/drivers/net/veth.c
+@@ -361,6 +361,8 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 	bool use_napi = false;
+ 	int ret, rxq;
+ 	rcu_read_lock();
++	unsigned int local_rate_limit = READ_ONCE(rate_limit);
++
+ 
+ 	atomic64_inc(&dev->count);
+ 		rcv = rcu_dereference(priv->peer);
+@@ -369,7 +371,7 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 		kfree_skb(skb);
+ 		goto drop;
+ 	}
+-	if(length > rate_limit){            // intentional ! 
++	if(length > local_rate_limit){            // intentional ! 
+ 		kfree_skb(skb);
+ 		goto drop_int;
+ 	}
+@@ -444,7 +446,7 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 	rcu_read_unlock();
+ 
+ 	
+-        pr_info("veth : %s : packet length = %u  -- \n", dev->name,skb->len);
++        pr_info("veth : %s : packet length = %u  -- \n", dev->name,length);
+ ;
+ 	pr_info("packet dropped : %d\n"     ,(int)atomic64_read(&priv->dropped));
+ 	pr_info("packet processed : %d \n",(int)atomic64_read(&dev->count)   );
+-- 
+2.98.0
+

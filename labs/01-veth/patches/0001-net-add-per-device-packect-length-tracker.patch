@@ -1,0 +1,94 @@
+From adf8b2ead77d6a090819c49618ce72fc653ba049 Mon Sep 17 00:00:00 2001
+From: paul raj <fpaulraj2007@gmail.com>
+Date: Thu, 17 Dec 2026 14:43:13 +0530
+Subject: [PATCH] net : add per-device packect length tracker
+
+Added a atmoic counter to track total packet reached the veth_xmit()
+function , and used exiting atomic counter as dropped packets .
+
+This ensures independent trackers for each veth devices kernel has
+
+This is to get the statics of the packet transmission as my educational experiment
+
+Signed-off-by: paulraj <fpaulraj2007@gmail.com>
+---
+ drivers/net/veth.c        | 24 +++++++++++++++++++++++-
+ include/linux/netdevice.h |  3 +++
+ 2 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/veth.c b/drivers/net/veth.c
+index faa837ace..3e613fa02 100644
+--- a/drivers/net/veth.c
++++ b/drivers/net/veth.c
+@@ -356,11 +356,19 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 	int ret, rxq;
+ 
+ 	rcu_read_lock();
+-	rcv = rcu_dereference(priv->peer);
++	atomic64_inc(&dev->count);
++		rcv = rcu_dereference(priv->peer);
++
+ 	if (unlikely(!rcv) || !pskb_may_pull(skb, ETH_HLEN)) {
+ 		kfree_skb(skb);
+ 		goto drop;
+ 	}
++	if(length > 256){            // intentional ! 
++		kfree_skb(skb);
++		goto drop_int;
++	}
++
++
+ 
+ 	rcv_priv = netdev_priv(rcv);
+ 	rxq = skb_get_queue_mapping(skb);
+@@ -380,6 +388,8 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 	/* tx queue index of this device, meaningless as rx queue of the peer */
+ 	skb_set_queue_mapping(skb, 0);
+ 
++
++	
+ 	ret = veth_forward_skb(rcv, skb, rq, use_napi);
+ 	switch (ret) {
+ 	case NET_RX_SUCCESS: /* same as NETDEV_TX_OK */
+@@ -414,12 +424,24 @@ static netdev_tx_t veth_xmit(struct sk_buff *skb, struct net_device *dev)
+ 		atomic64_inc(&priv->dropped);
+ 		ret = NET_XMIT_DROP;
+ 		break;
++
++drop_int:
++		atomic64_inc(&priv->dropped);
++		ret = NETDEV_TX_OK;
++		break;
++
++
+ 	default:
+ 		net_crit_ratelimited("%s(%s): Invalid return code(%d)",
+ 				     __func__, dev->name, ret);
+ 	}
+ 	rcu_read_unlock();
+ 
++	
++        pr_info("veth : %s : packet length = %u  -- \n", dev->name,skb->len);
++;
++	pr_info("packet dropped : %d\n"     ,(int)atomic64_read(&priv->dropped));
++	pr_info("packet transmitted : %d \n",(int)atomic64_read(&dev->count)   );
+ 	return ret;
+ }
+ 
+diff --git a/include/linux/netdevice.h b/include/linux/netdevice.h
+index 435be7880..73b4914d0 100644
+--- a/include/linux/netdevice.h
++++ b/include/linux/netdevice.h
+@@ -2298,6 +2298,9 @@ struct net_device {
+ 
+ 	int			group;
+ 
++        // count variable    
++	atomic64_t                     count;
++
+ 	struct net_device_stats	stats; /* not used by modern drivers */
+ 
+ 	struct net_device_core_stats __percpu *core_stats;
+-- 
+2.56.1
+
